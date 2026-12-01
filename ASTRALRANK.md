@@ -46,4 +46,14 @@ Le workflow `Sync upstream` tourne chaque lundi à 04:17 UTC, ou à la main depu
 - fusion sans conflit : `go vet` et `go test` passent, la fusion est poussée sur `main`, Coolify redéploie ;
 - conflit : une pull request `sync/upstream-…` est ouverte, la production ne bouge pas. On résout le conflit dans la PR puis on la fusionne.
 
+## Sauvegarde
+
+Une tâche planifiée Coolify (« Sauvegarde MySQL », tous les jours à 03:41 UTC) écrit un dump de la base dans le volume `seonaut-backups` du conteneur `mysql` : un fichier par jour de la semaine (`/backups/seonaut-1.sql` le lundi … `seonaut-7.sql` le dimanche), soit 7 jours d'historique. Le dump du lundi précède la synchronisation de 04:17. Ces fichiers restent sur le serveur : ils protègent d'une mise à jour ratée, pas d'une perte du serveur.
+
+Restaurer un dump (exemple avec celui du lundi), depuis le terminal du conteneur `mysql` dans Coolify :
+
+    mysql -u root -p"$MYSQL_ROOT_PASSWORD" seonaut < /backups/seonaut-1.sql
+
+## Migrations
+
 Les migrations de base de données officielles (`migrations/`) s'appliquent seules au démarrage. N'ajoutez jamais de migration de notre côté : sa numérotation entrerait en collision avec celle de l'officiel.

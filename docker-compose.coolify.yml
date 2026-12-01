@@ -46,6 +46,8 @@ services:
       - MYSQL_PASSWORD=${SERVICE_PASSWORD_MYSQL}
     volumes:
       - seonaut-mysql:/var/lib/mysql
+      # Daily dumps written by a Coolify scheduled task (one file per weekday)
+      - seonaut-backups:/backups
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 5s
