@@ -77,8 +77,8 @@ func NewServer(container *services.Container) {
 
 	// User routes
 	userHandler := userHandler{container}
-	http.HandleFunc("GET /signup", userHandler.signupGetHandler)
-	http.HandleFunc("POST /signup", userHandler.signupPostHandler)
+	http.HandleFunc("GET /signup", signupGuard(container.GetSignupPolicy(), userHandler.signupGetHandler))   // Astralrank
+	http.HandleFunc("POST /signup", signupGuard(container.GetSignupPolicy(), userHandler.signupPostHandler)) // Astralrank
 	http.HandleFunc("GET /signin", userHandler.signinGetHandler)
 	http.HandleFunc("POST /signin", userHandler.signinPostHandler)
 	http.HandleFunc("GET /account", container.CookieSession.Auth(userHandler.editGetHandler))

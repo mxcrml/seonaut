@@ -1,0 +1,54 @@
+# Astralrank: Docker Compose used by Coolify (build pack "Docker Compose").
+# Coolify builds the image from this repository at each push on main.
+services:
+  seonaut:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: sh -c "/bin/wait && /app/seonaut"
+    environment:
+      # Public domain -> internal port 9000 (HTTPS through the Coolify proxy)
+      - SERVICE_URL_SEONAUT_9000
+      # Must match the public URL exactly (origin check of the live crawl websocket)
+      - SEONAUT_SERVER_URL=${SERVICE_URL_SEONAUT}
+      - SEONAUT_DATABASE_SERVER=mysql
+      - SEONAUT_DATABASE_PORT=3306
+      - SEONAUT_DATABASE_USER=seonaut
+      - SEONAUT_DATABASE_PASSWORD=${SERVICE_PASSWORD_MYSQL}
+      - SEONAUT_DATABASE_DATABASE=seonaut
+      # Theme given to new accounts (light = Jour, dark = Nuit)
+      - SEONAUT_UI_THEME=${SEONAUT_UI_THEME:-light}
+      # Empty: sign up only while there is no account. "true": open. "false": closed.
+      - SEONAUT_SIGNUP_ENABLED=${SEONAUT_SIGNUP_ENABLED:-}
+      - WAIT_HOSTS=mysql:3306
+      - WAIT_TIMEOUT=300
+      - WAIT_SLEEP_INTERVAL=2
+      - WAIT_HOST_CONNECT_TIMEOUT=30
+    volumes:
+      # Crawl archives (WACZ), relative to WORKDIR /app
+      - seonaut-archive:/app/archive
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/signin > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      - MYSQL_ROOT_PASSWORD=${SERVICE_PASSWORD_MYSQLROOT}
+      - MYSQL_DATABASE=seonaut
+      - MYSQL_USER=seonaut
+      - MYSQL_PASSWORD=${SERVICE_PASSWORD_MYSQL}
+    volumes:
+      - seonaut-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 20s

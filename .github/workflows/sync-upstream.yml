@@ -1,0 +1,77 @@
+# Astralrank: merges the official SEOnaut repository into main every week.
+# A clean merge is pushed to main, and Coolify redeploys automatically.
+# A conflict opens a pull request instead: production is not touched.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Monday 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/StJudeWasHere/seonaut.git
+          git fetch upstream main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge upstream/main
+        id: merge
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "status=uptodate" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git log --oneline HEAD..upstream/main
+          if git merge --no-edit -m "Sync upstream $(git rev-parse --short upstream/main)" upstream/main; then
+            echo "status=merged" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Go
+        if: steps.merge.outputs.status == 'merged'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        if: steps.merge.outputs.status == 'merged'
+        run: go vet ./... && go test ./...
+
+      - name: Push to main (Coolify redeploys)
+        if: steps.merge.outputs.status == 'merged'
+        run: git push origin HEAD:main
+
+      - name: Open a pull request for the conflict
+        if: steps.merge.outputs.status == 'conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short=$(git rev-parse --short upstream/main)
+          branch="sync/upstream-$short"
+          git push --force origin "upstream/main:refs/heads/$branch"
+          if gh pr list --head "$branch" --state open --json number --jq 'length' | grep -q '^0$'; then
+            gh pr create --base main --head "$branch" \
+              --title "Mise à jour SEOnaut ($short) : conflit à résoudre" \
+              --body "La fusion automatique du dépôt officiel a échoué. Résolvez le conflit dans cette PR puis fusionnez-la : Coolify redéploiera main. Voir ASTRALRANK.md pour la liste des fichiers modifiés."
+          fi
